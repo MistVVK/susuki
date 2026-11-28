@@ -1313,8 +1313,10 @@ pub fn start_auto_add_sp(
                 ini: nsc_prior,
                 ..Default::default()
             };
-            let mut cont = term_next_a(ds, arg, &mut term);
+            let mut cont;
             loop {
+                // 参照実装の do-while と同じく、毎回次の構成へ進めてから確認する
+                cont = term_next_a(ds, arg, &mut term);
                 if cont {
                     // --- 検索範囲を超えたら終了 ---
                     if term.msec_ed > autoscope.1 {
