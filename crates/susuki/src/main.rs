@@ -4,6 +4,7 @@ mod logo;
 mod long_cm;
 mod output;
 mod pipeline;
+mod program_end;
 mod timeline;
 mod usage;
 

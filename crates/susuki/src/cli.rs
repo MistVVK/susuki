@@ -114,6 +114,8 @@ pub struct JudgeConfig {
     pub audio_layout_cm: bool,
     /// --long-cm: ロゴなしの判定で、完全な無音で区切られた単独の長い CM を CM に直す
     pub long_cm: bool,
+    /// --program-end: 番組表の終了位置 (解析の時間軸の秒)。末尾のエンディングを本編に戻す
+    pub program_end: Option<f64>,
 }
 
 #[derive(Debug, Default, Clone)]
@@ -560,6 +562,18 @@ where
                 }
                 p.mark_once("--long-cm")?;
                 p.opts.judge.long_cm = true;
+            }
+            "--program-end" => {
+                p.mark_once("--program-end")?;
+                let val = take_value(flag, inline, &mut it)?;
+                let sec = parse_float(&val, "--program-end")?;
+                // NaN・負・0 は受理しない (NaN は比較ではなく is_nan で判定する)
+                if sec.is_nan() || sec <= 0.0 {
+                    return Err(ArgError(format!(
+                        "option --program-end: must be positive, got {sec}"
+                    )));
+                }
+                p.opts.judge.program_end = Some(sec);
             }
             "--lastcut" => {
                 p.mark_once("--lastcut")?;

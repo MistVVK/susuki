@@ -176,6 +176,11 @@ susuki INPUT.ts --no-logo --output-stdout json
   完全な無音の区間は常に `analysis.deep_silences` に出し、補正した範囲は
   `analysis.long_cm_ranges` と警告 `long_cm_applied` に残す。舞台中継や音楽番組では、
   曲や場面の区切りの完全な無音を CM と取り違えることがある。
+- `--program-end SEC` は番組表の終了位置 (先頭映像からの秒) を受け取り、ロゴなしの判定に限り、
+  最後の CM の後にある番組自身のエンディングを本編に戻す (Susuki 独自の拡張)。判定器は録画の
+  末尾の短い区間を CM の続き (次の番組の頭) として切るため、最後の CM の単位より後ろで、
+  録画の後半に始まり、終了位置の 10 秒前より前に始まる「CM の単位でない」区間を、終了位置まで
+  残す。戻した範囲は `analysis.program_end_keep_ranges` と警告 `program_end_keep_applied` に残す。
 - 色記述だけが変化した場合、各フレームの native luma で解析し、境界のフレーム同士を
   比較しない。結果には `video_color_configuration_changed` を記録する。ロゴの判定は
   色記述が変化した区間でも同じ候補ロゴを使うため、結果の確認が必要。

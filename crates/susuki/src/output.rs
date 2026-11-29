@@ -61,6 +61,10 @@ pub struct OutputData<'a> {
     pub deep_silences: Vec<(i64, i64)>,
     /// 単独の長い CM の補正で CM にした範囲 (--long-cm)
     pub long_cm_ranges: Vec<(i64, i64)>,
+    /// 番組表の終了位置 (--program-end、映像フレーム軸)
+    pub program_end_frame: Option<i64>,
+    /// 番組表の終了時刻を使って本編に戻した範囲
+    pub program_end_keep_ranges: Vec<(i64, i64)>,
     pub logos: Vec<LogoEntry>,
     pub warnings: Vec<&'static str>,
     pub version: String,
@@ -373,6 +377,7 @@ pub fn build_json(d: &OutputData, keep: &[(i64, i64)], segs: &[DetailRec]) -> St
     for (name, ranges) in [
         ("deep_silences", &d.deep_silences),
         ("long_cm_ranges", &d.long_cm_ranges),
+        ("program_end_keep_ranges", &d.program_end_keep_ranges),
     ] {
         j.push_str(&format!("    ],\n    \"{}\": [", name));
         j.push_str(&join_json(
@@ -382,7 +387,10 @@ pub fn build_json(d: &OutputData, keep: &[(i64, i64)], segs: &[DetailRec]) -> St
                 .collect(),
         ));
     }
-    j.push_str("    ],\n    \"scene_changes\": [");
+    j.push_str(&format!(
+        "    ],\n    \"program_end_frame\": {},\n    \"scene_changes\": [",
+        opt_json(d.program_end_frame)
+    ));
     j.push_str(&join_json(
         d.scene_changes
             .iter()

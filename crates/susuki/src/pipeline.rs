@@ -911,13 +911,37 @@ fn write_outputs(
             .map(|iv| (iv.start_fr as i64, (iv.start_fr + iv.len) as i64))
             .collect(),
         long_cm_ranges: Vec::new(),
+        program_end_frame: opts
+            .judge
+            .program_end
+            .map(|sec| (sec * info.fps_num as f64 / info.fps_den as f64).round() as i64),
+        program_end_keep_ranges: Vec::new(),
         logos: logo_results.entries,
         warnings,
         version: env!("CARGO_PKG_VERSION").to_string(),
     };
 
     let segs = out::collect_segments(&d);
-    let keep = out::normalize_keep(cnv, &ex.ds.result_trim, total_frames);
+    let mut keep = out::normalize_keep(cnv, &ex.ds.result_trim, total_frames);
+    // ロゴなしの判定に限り、番組表の終了時刻より前にある末尾のエンディングを本編に戻す。
+    // 戻した範囲も、この後の音声構成・長い CM の補正では CM にできる。
+    if let (Some(program_end), true) = (d.program_end_frame, ex.ds.ext_opt.flag_no_logo > 0) {
+        let tail: Vec<(i64, i64, i32)> = segs
+            .iter()
+            .map(|r| (r.frm_from as i64, r.frm_to as i64 + 1, r.arstat))
+            .collect();
+        d.program_end_keep_ranges = crate::program_end::tail_keep_ranges(
+            &tail,
+            program_end,
+            info.fps_num,
+            info.fps_den,
+            total_frames,
+        );
+        if !d.program_end_keep_ranges.is_empty() {
+            d.warnings.push("program_end_keep_applied");
+            keep = crate::program_end::union(&keep, &d.program_end_keep_ranges);
+        }
+    }
     // ロゴなしの判定に限り、本編と異なる音声構成のステレオ区間を CM に直す。
     // ロゴがあればロゴの判定を優先し、音声構成では上書きしない。
     if opts.judge.audio_layout_cm && ex.ds.ext_opt.flag_no_logo > 0 {
