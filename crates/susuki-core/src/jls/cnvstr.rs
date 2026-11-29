@@ -216,10 +216,7 @@ impl Cnv {
             }
             i += 1;
         }
-        if i != n {
-            return true;
-        }
-        false
+        i != n
     }
 
     /// getStrFileDelimiter

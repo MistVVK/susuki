@@ -202,6 +202,8 @@ pub fn set_chap_update(ds: &mut Dataset, trace: &mut TraceChap, nsc_cur: i32) {
 }
 
 /// setChapGuess
+// Index loops kept as in the reference (REF-JLS) for line-by-line comparison.
+#[allow(clippy::needless_range_loop)]
 pub fn set_chap_guess(ds: &mut Dataset, cnv: &Cnv, trace: &mut TraceChap, nsc_cur: i32) {
     if nsc_cur < 0 {
         return;
@@ -429,6 +431,8 @@ pub fn set_chap_get_distance_score(ds: &Dataset, nsc: i32, msec_dif: i32) -> i32
 }
 
 /// setChapFixed
+// Index loops kept as in the reference (REF-JLS) for line-by-line comparison.
+#[allow(clippy::needless_range_loop)]
 pub fn set_chap_fixed(ds: &mut Dataset, trace: &mut TraceChap) -> bool {
     let flag_strict = set_chap_fixed_limit(ds, trace);
     if !flag_strict {

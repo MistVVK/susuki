@@ -672,10 +672,7 @@ fn get_target_point_end_result(
     if nend >= 0 {
         *nsc_scpos_end = nend;
     }
-    if nend == -1 {
-        return false;
-    }
-    true
+    nend != -1
 }
 
 /// getTargetPointEndlen

@@ -64,6 +64,8 @@ impl RegFile {
         }
     }
 
+    // Index loops kept as in the reference (REF-JLS) for line-by-line comparison.
+    #[allow(clippy::needless_range_loop)]
     pub fn set_reg_var(&mut self, name: &[u8], val: &[u8], overwrite: bool) -> bool {
         let nlenvar = name.len() as i32;
         let mut nloc: i32 = -1;
@@ -95,6 +97,8 @@ impl RegFile {
 
     /// Returns (nmatch, Some(val)) on hit; (nmatch=0, None) otherwise.
     /// val is only produced on match (caller keeps old buffer otherwise).
+    // Index loops kept as in the reference (REF-JLS) for line-by-line comparison.
+    #[allow(clippy::needless_range_loop)]
     pub fn get_reg_var(&mut self, cand: &[u8], exact: bool) -> (i32, Option<Vec<u8>>) {
         let nlencand = cand.len() as i32;
         let mut nmatch: i32 = 0;

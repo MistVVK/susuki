@@ -267,6 +267,8 @@ pub fn read_chk(thres: &mut Thres, logo: &LogoFile) {
 }
 
 /// REF LogoSet_mem (412-534): internal arrays + dp threshold + most logo Y.
+// Index loops kept as in the reference (REF-LOGO) for line-by-line comparison.
+#[allow(clippy::needless_range_loop)]
 pub fn set_mem(logo: &LogoFile, thres: &Thres) -> Param {
     let w = logo.width as i16;
     let h = logo.height as i16;
@@ -427,6 +429,8 @@ pub fn set_edge(p: &mut Param) {
 }
 
 /// REF LogoSet_sumparam_16x16 (673-849). Returns num_local.
+// Index loops kept as in the reference (REF-LOGO) for line-by-line comparison.
+#[allow(clippy::needless_range_loop)]
 fn set_sumparam_16x16(p: &mut Param) -> i64 {
     let lw = i64::from(p.width);
     let lh = i64::from(p.height);

@@ -520,12 +520,8 @@ impl Dataset {
     }
     /// isSameLocDirElg
     pub fn is_same_loc_dir_elg(&self, nsc: i32, dir_next: bool, edge: i32) -> bool {
-        if self.scp_chap(nsc) == SCP_CHAP_DUNIT
+        self.scp_chap(nsc) == SCP_CHAP_DUNIT
             && ((!dir_next && edge == EDGE_FALL) || (dir_next && edge == EDGE_RISE))
-        {
-            return true;
-        }
-        false
     }
     pub fn is_same_loc_next_elg(&self, nsc: i32, edge: i32) -> bool {
         self.is_same_loc_dir_elg(nsc, DIR_NEXT, edge)

@@ -276,6 +276,8 @@ pub fn eval_areasum(
     }
 }
 
+// Index loops kept as in the reference (REF-LOGO) for line-by-line comparison.
+#[allow(clippy::needless_range_loop)]
 pub fn apply_area_eval(c: &mut Calc, e: &AreaEval) {
     if e.mode == 0 {
         return;
@@ -1618,6 +1620,8 @@ pub fn areasummary_one(a: &mut AreaCalc, thres_yedge: i64, area_type: i64) {
 }
 
 /// LogoCalc_areasummary (2562-2662)
+// Index loops kept as in the reference (REF-LOGO) for line-by-line comparison.
+#[allow(clippy::needless_range_loop)]
 pub fn areasummary(c: &mut Calc, thres_yedge: i16, num_areaset: i16) {
     if i64::from(c.rank_unclear) >= 3 {
         let mut flag_on = 0i64;
