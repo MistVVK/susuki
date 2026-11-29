@@ -706,12 +706,31 @@ fn full_search(
     };
 
     let dthres = THRES_STILLDATA;
+    let level = crate::simd::level();
+    let mut sads: Vec<u32> = Vec::new();
     let mut dy = ylow;
     while dy <= yhigh {
         let row = (dy as i64 * lxi as i64) as isize;
+        // 1 行分の候補の SAD をまとめて求める。16x8 のブロックでは dist は打ち切らないので、
+        // 先にまとめて求めても、下の判定の順序と結果は 1 つずつ求める場合と同じ。
+        let start = bo + row + xlow as isize;
+        let count = (xhigh - xlow + 1).max(0) as usize;
+        let batch = block_height as usize == crate::simd::ROWS
+            && count > 0
+            && start >= 0
+            && crate::simd::block_in_bounds(cur, co, lx2)
+            && crate::simd::block_in_bounds(bef, start as usize + count - 1, lx2);
+        if batch {
+            sads.resize(count, 0);
+            crate::simd::sad_16x8_run(cur, co, bef, start as usize, lx2, level, &mut sads);
+        }
         let mut dx = xlow;
         while dx <= xhigh {
-            let d = dist(cur, co, bef, bo + row + dx as isize, lx2, min, block_height);
+            let d = if batch {
+                sads[(dx - xlow) as usize] as i32
+            } else {
+                dist(cur, co, bef, bo + row + dx as isize, lx2, min, block_height)
+            };
             if d <= min && ((d + dthres <= min) || (dx.abs() + dy.abs() <= ddx.abs() - ddy.abs())) {
                 min = d;
                 ddx = dx;

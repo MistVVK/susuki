@@ -93,19 +93,21 @@ impl Runner {
         // feats[0] stays None: pair_feat mirrors the reference frame-0
         // self-comparison; later frames pair (x-1, x) as §6.2.2.
         let prev = self.prev.take();
+        // 共有した元の画像は lx * ly より長いため、解析する範囲に切り詰めて渡す
+        let area = self.lx * self.ly;
         let feat = match prev {
             Some(p) => {
+                let (cur, before) = (&small.data[..area], &p.data[..area]);
                 let mut pre: Option<Vec<susuki_core::gpu::BlockStat>> = None;
                 if self.gpu.is_some() {
                     let lx2 = (self.lx as i32 * self.pict_struct) as u32;
                     let bh = (16 / self.pict_struct) as u32;
-                    match self.gpu.as_ref().unwrap().block_stats(
-                        &small.data,
-                        &p.data,
-                        &self.offs,
-                        lx2,
-                        bh,
-                    ) {
+                    match self
+                        .gpu
+                        .as_ref()
+                        .unwrap()
+                        .block_stats(cur, before, &self.offs, lx2, bh)
+                    {
                         Some(t) => pre = Some(t),
                         None => {
                             self.gpu_fallback = true;
@@ -115,8 +117,8 @@ impl Runner {
                 }
                 Some(match pre {
                     Some(t) => susuki_core::mvec::mvec_pair_opt(
-                        &small.data,
-                        &p.data,
+                        cur,
+                        before,
                         self.lx,
                         self.ly,
                         5000,
@@ -125,8 +127,8 @@ impl Runner {
                         Some(&t),
                     ),
                     None => mvec_pair(
-                        &small.data,
-                        &p.data,
+                        cur,
+                        before,
                         self.lx,
                         self.ly,
                         5000, // (100-0)*(100/FIELD_PICTURE), §6.2.2 both modes
@@ -493,13 +495,21 @@ fn run_inner(opts: &Options) -> Result<ExitCode, (String, u8)> {
         }
         previous_color_epoch = Some(f.color_epoch);
         logos.push_frame(&f.luma);
-        let small = Arc::new(downscale(&f.luma, s));
-        if runner.lx != small.width || runner.ly != small.height {
+        // 縮小しない (s = 1) で幅が 16 の倍数なら、16 の倍数に切り詰めた画像は元の画像の
+        // 先頭の行そのものなので、複製せずに共有する (mvec は lx * ly の範囲だけを読む)。
+        let (small, lx, ly) = if s <= 1 && f.luma.width % 16 == 0 {
+            (f.luma.clone(), f.luma.width, f.luma.height / 16 * 16)
+        } else {
+            let small = Arc::new(downscale(&f.luma, s));
+            let (lx, ly) = (small.width, small.height);
+            (small, lx, ly)
+        };
+        if runner.lx != lx || runner.ly != ly {
             // Frame pairs require the same geometry; a resolution
             // change starts a new pair context without resetting time.
             runner.prev = None;
-            runner.lx = small.width;
-            runner.ly = small.height;
+            runner.lx = lx;
+            runner.ly = ly;
             runner.offs.clear();
         }
         if runner.offs.is_empty() {

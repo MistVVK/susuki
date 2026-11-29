@@ -171,6 +171,11 @@ pub struct DecoderEngine {
     frame_index: i64,
     interrupt: Arc<AtomicBool>,
     queued: VecDeque<FrameEvent>,
+    /// GPU で復号したフレームを読み出す先。フレームごとに確保し直すとメモリの確保と
+    /// ページの初期化が毎回起きるため、同じ形のフレームの間は使い回す (空なら null)。
+    hw_download: *mut sys::AVFrame,
+    /// hw_download の中身を作った HW フレームの文脈 (形式が変わったら確保し直す目印)。
+    hw_download_source: *const u8,
     draining: bool,
     video_done: bool,
     audio_done: bool,
@@ -575,6 +580,8 @@ impl DecoderEngine {
             frame_index: 0,
             interrupt,
             queued: VecDeque::new(),
+            hw_download: std::ptr::null_mut(),
+            hw_download_source: std::ptr::null(),
             draining: false,
             video_done: false,
             audio_done: audio_index.is_none(),
@@ -906,17 +913,29 @@ impl DecoderEngine {
         // on a format change. The received frame owns the HW context required
         // by av_hwframe_transfer_data; open-time ctx.pix_fmt is not authoritative.
         let is_hw = unsafe { !(*frame).hw_frames_ctx.is_null() };
-        let luma_opt: Option<luma::Luma>;
-        if is_hw {
-            let mut sw = unsafe { sys::av_frame_alloc() };
-            if sw.is_null() {
-                return Err(DecodeError::Runtime(
-                    "av_frame_alloc(sw) failed".to_string(),
-                ));
+        let luma_opt = if is_hw {
+            if self.hw_download.is_null() {
+                self.hw_download = unsafe { sys::av_frame_alloc() };
+                if self.hw_download.is_null() {
+                    return Err(DecodeError::Runtime(
+                        "av_frame_alloc(sw) failed".to_string(),
+                    ));
+                }
+            }
+            let sw = self.hw_download;
+            // HW フレームの文脈 (形式) か大きさが変わったら、読み出し先を確保し直させる。
+            // 同じなら確保済みのバッファへそのまま読み出す。
+            let source = unsafe { (*(*frame).hw_frames_ctx).data as *const u8 };
+            let reshaped =
+                unsafe { (*sw).width != (*frame).width || (*sw).height != (*frame).height };
+            if source != self.hw_download_source || reshaped {
+                unsafe { sys::av_frame_unref(sw) };
+                self.hw_download_source = source;
             }
             let rc = unsafe { sys::av_hwframe_transfer_data(sw, frame, 0) };
             if rc < 0 {
-                unsafe { sys::av_frame_free(&mut sw) };
+                unsafe { sys::av_frame_unref(sw) };
+                self.hw_download_source = std::ptr::null();
                 // §4.4: transfer failure is a runtime failure (5), not unsupported
                 return Err(DecodeError::Runtime(format!(
                     "av_hwframe_transfer_data: {}",
@@ -926,11 +945,10 @@ impl DecoderEngine {
             // HW transfer copies pixels, not frame properties. Normalization
             // must retain the source range, especially for full-range >8bit.
             unsafe { (*sw).color_range = (*frame).color_range };
-            luma_opt = unsafe { luma::extract_luma(&*sw) };
-            unsafe { sys::av_frame_free(&mut sw) };
+            unsafe { luma::extract_luma(&*sw) }
         } else {
-            luma_opt = unsafe { luma::extract_luma(&*frame) };
-        }
+            unsafe { luma::extract_luma(&*frame) }
+        };
         let luma = luma_opt.ok_or_else(|| {
             DecodeError::Unsupported("no luma plane in decoded frame".to_string())
         })?;
@@ -1362,6 +1380,9 @@ fn build_info(
 impl Drop for DecoderEngine {
     fn drop(&mut self) {
         unsafe {
+            if !self.hw_download.is_null() {
+                sys::av_frame_free(&mut self.hw_download);
+            }
             if !self.vdec.is_null() {
                 (*self.vdec).opaque = std::ptr::null_mut();
                 (*self.vdec).get_format = None;
