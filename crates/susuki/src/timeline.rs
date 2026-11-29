@@ -2,7 +2,7 @@
 
 use std::collections::VecDeque;
 
-use susuki_core::scene::MuteDetector;
+use susuki_core::scene::{MuteDetector, MuteInterval};
 use susuki_decode::frame::AudioChunk;
 
 use crate::audio_layout::LayoutRun;
@@ -18,6 +18,11 @@ const MAX_TOLERATED_VIDEO_GAP_US: i64 = 30_000_000;
 /// 映像の開始前に大量の音声が並ぶ異常入力でメモリを使い尽くさない。
 const MAX_PENDING_SAMPLES: usize = 8_000_000;
 const MAX_PENDING_CHUNKS: usize = 16_384;
+/// 完全な無音 (デジタル無音) とみなす振幅の上限 (16 bit 換算、約 -90 dBFS)。
+/// CM の素材の前後の無音はこの水準になり、番組の静かな場面 (会場の音など) は残る。
+const DEEP_SILENCE_PEAK: i32 = 1;
+/// 完全な無音として記録する最短の長さ (秒)。
+const DEEP_SILENCE_MIN_SEC: f64 = 0.3;
 
 pub struct Timeline {
     fps_num: i64,
@@ -30,6 +35,8 @@ pub struct Timeline {
     audio_started: bool,
     /// 同じチャンネル数の音声が続く区間 (映像原点からのナノ秒、半開区間)。
     layout_runs: Vec<(i128, i128, u16)>,
+    /// 完全な無音の検出器。無音判定 (mute) と同じサンプルを同じ窓で受け取る。
+    deep: MuteDetector,
 }
 
 impl Timeline {
@@ -44,6 +51,7 @@ impl Timeline {
             audio_cursor_ns: 0,
             audio_started: false,
             layout_runs: Vec::new(),
+            deep: Self::deep_detector(fps_num, fps_den),
         }
     }
 
@@ -140,6 +148,17 @@ impl Timeline {
         Ok(())
     }
 
+    fn deep_detector(fps_num: i64, fps_den: i64) -> MuteDetector {
+        let min_frames = (DEEP_SILENCE_MIN_SEC * fps_num as f64 / fps_den as f64).round() as i32;
+        MuteDetector::new(fps_num, fps_den, DEEP_SILENCE_PEAK, min_frames.max(1))
+    }
+
+    /// 完全な無音の区間を映像フレーム軸で返す (解析の終わりに 1 度だけ呼ぶ)。
+    pub fn take_deep_silences(&mut self, total_frames: i32) -> Vec<MuteInterval> {
+        let empty = Self::deep_detector(self.fps_num, self.fps_den);
+        std::mem::replace(&mut self.deep, empty).finish(total_frames)
+    }
+
     /// 音声のチャンネル構成の区間を映像フレーム軸で返す。
     pub fn audio_layout_runs(&self) -> Vec<LayoutRun> {
         let frame = |ns: i128| {
@@ -223,6 +242,9 @@ impl Timeline {
                 let size = remaining.min(filler.len());
                 mute.push(&filler[..size], chunk.sample_rate)
                     .map_err(|e| (e.into(), 5))?;
+                self.deep
+                    .push(&filler[..size], chunk.sample_rate)
+                    .map_err(|e| (e.into(), 5))?;
                 self.audio_cursor_ns += size as i128 * 1_000_000_000 / rate;
                 remaining -= size;
             }
@@ -234,6 +256,9 @@ impl Timeline {
         let samples = &chunk.peaks[skip..];
         if !samples.is_empty() {
             mute.push(samples, chunk.sample_rate)
+                .map_err(|e| (e.into(), 5))?;
+            self.deep
+                .push(samples, chunk.sample_rate)
                 .map_err(|e| (e.into(), 5))?;
             let start_ns = self.audio_cursor_ns;
             self.audio_cursor_ns += samples.len() as i128 * 1_000_000_000 / rate;

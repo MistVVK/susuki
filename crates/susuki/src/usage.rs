@@ -62,6 +62,8 @@ JUDGE PARAMETERS (join_logo_scp derived):
     --lastcut FRAMES             frames excluded from the tail (default: 0)
     --audio-layout-cm            in no-logo judging, cut stereo runs inside a 5.1ch or mono
                                  program when their edges match judge boundaries
+    --long-cm                    in no-logo judging, cut isolated 60-180 s CMs bounded by
+                                 digital silence and scene changes (not near the ends)
 
 OUTPUT OPTIONS:
     --output-json PATH           JSON output (design 9.2)

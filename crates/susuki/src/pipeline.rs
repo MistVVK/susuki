@@ -644,6 +644,7 @@ fn run_inner(opts: &Options) -> Result<ExitCode, (String, u8)> {
     // ---- scene / mute (§6.2) ----
     let mut scene = SceneState::new();
     let intervals = mutedet.finish(total_frames as i32);
+    let deep_silences = timeline.take_deep_silences(total_frames as i32);
     for iv in &intervals {
         // card-32: mute 区間が復号済み映像の外にある (映像パケットが先に枯れた) 場合は
         // 映像特徴量が存在しない。REF の候補選択ロジックへ擬似特徴量を流すと記録が
@@ -809,6 +810,7 @@ fn run_inner(opts: &Options) -> Result<ExitCode, (String, u8)> {
         logo_results,
         runner.gpu_fallback,
         timeline.audio_layout_runs(),
+        &deep_silences,
     );
     Ok(ExitCode::from(code))
 }
@@ -827,6 +829,7 @@ fn write_outputs(
     logo_results: crate::logo::LogoResults,
     gpu_fallback: bool,
     audio_layout_runs: Vec<crate::audio_layout::LayoutRun>,
+    deep_silences: &[susuki_core::scene::MuteInterval],
 ) -> u8 {
     use crate::output::{self as out, OutputData};
 
@@ -903,6 +906,11 @@ fn write_outputs(
         missing_video_ranges: decode.video_gaps.clone(),
         audio_layout_runs,
         audio_layout_cm_ranges: Vec::new(),
+        deep_silences: deep_silences
+            .iter()
+            .map(|iv| (iv.start_fr as i64, (iv.start_fr + iv.len) as i64))
+            .collect(),
+        long_cm_ranges: Vec::new(),
         logos: logo_results.entries,
         warnings,
         version: env!("CARGO_PKG_VERSION").to_string(),
@@ -929,10 +937,30 @@ fn write_outputs(
             d.warnings.push("audio_layout_cm_applied");
         }
     }
+    let keep = crate::audio_layout::subtract(&keep, &d.audio_layout_cm_ranges);
+    // ロゴなしの判定に限り、完全な無音で区切られた単独の長い CM を CM に直す。
+    if opts.judge.long_cm && ex.ds.ext_opt.flag_no_logo > 0 {
+        let cuts: Vec<(i64, bool)> = scene
+            .records
+            .iter()
+            .map(|r| (r.pos_sc as i64, r.still))
+            .collect();
+        d.long_cm_ranges = crate::long_cm::long_cm_ranges(
+            &d.deep_silences,
+            &cuts,
+            &keep,
+            info.fps_num,
+            info.fps_den,
+            total_frames,
+        );
+        if !d.long_cm_ranges.is_empty() {
+            d.warnings.push("long_cm_applied");
+        }
+    }
     // 不明区間に重なる CM 候補は全体を本編として保護し、自動スキップしない。
-    // 音声構成の補正より後に行い、映像の欠落に触れる区間は本編に戻す。
+    // 判定後の補正より後に行い、映像の欠落に触れる区間は本編に戻す。
     let keep = out::protect_missing_video(
-        crate::audio_layout::subtract(&keep, &d.audio_layout_cm_ranges),
+        crate::audio_layout::subtract(&keep, &d.long_cm_ranges),
         &decode.video_gaps,
         total_frames,
     );

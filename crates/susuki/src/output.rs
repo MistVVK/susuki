@@ -57,6 +57,10 @@ pub struct OutputData<'a> {
     pub audio_layout_runs: Vec<crate::audio_layout::LayoutRun>,
     /// 音声構成の補正で CM にした範囲 (--audio-layout-cm)
     pub audio_layout_cm_ranges: Vec<(i64, i64)>,
+    /// 完全な無音の区間 (映像フレーム軸)
+    pub deep_silences: Vec<(i64, i64)>,
+    /// 単独の長い CM の補正で CM にした範囲 (--long-cm)
+    pub long_cm_ranges: Vec<(i64, i64)>,
     pub logos: Vec<LogoEntry>,
     pub warnings: Vec<&'static str>,
     pub version: String,
@@ -366,6 +370,18 @@ pub fn build_json(d: &OutputData, keep: &[(i64, i64)], segs: &[DetailRec]) -> St
             .map(|(s, e)| format!("{{\"start_frame\": {}, \"end_frame\": {}}}", s, e))
             .collect(),
     ));
+    for (name, ranges) in [
+        ("deep_silences", &d.deep_silences),
+        ("long_cm_ranges", &d.long_cm_ranges),
+    ] {
+        j.push_str(&format!("    ],\n    \"{}\": [", name));
+        j.push_str(&join_json(
+            ranges
+                .iter()
+                .map(|(s, e)| format!("{{\"start_frame\": {}, \"end_frame\": {}}}", s, e))
+                .collect(),
+        ));
+    }
     j.push_str("    ],\n    \"scene_changes\": [");
     j.push_str(&join_json(
         d.scene_changes

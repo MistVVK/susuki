@@ -168,6 +168,14 @@ susuki INPUT.ts --no-logo --output-stdout json
   補正した範囲は JSON の `analysis.audio_layout_cm_ranges` と警告 `audio_layout_cm_applied`
   に残り、`result.keep_ranges` と chapter に反映する。`result.segments` と div は補正前の判定情報。
   構成の区間は常に `analysis.audio_layout_runs` に出す。
+- `--long-cm` はロゴなしの判定に限り、単独で入る長い CM (60〜180 秒) を補正する
+  (Susuki 独自の拡張。判定器の動作は変えない)。判定器は 60 秒を超える構成を CM にしないため、
+  完全な無音 (振幅 1 以下、約 -90 dBFS。0.4〜2.0 秒) の中の場面転換を区切りとし、間が
+  15 秒の倍数 (±0.05 秒) で中に 15 秒刻みの無音がない区間を CM にする。隣り合う 15 秒の倍数の
+  区間も続きの CM とする。OP・ED・予告を避けるため、録画の先頭・末尾 180 秒は対象外。
+  完全な無音の区間は常に `analysis.deep_silences` に出し、補正した範囲は
+  `analysis.long_cm_ranges` と警告 `long_cm_applied` に残す。舞台中継や音楽番組では、
+  曲や場面の区切りの完全な無音を CM と取り違えることがある。
 - 色記述だけが変化した場合、各フレームの native luma で解析し、境界のフレーム同士を
   比較しない。結果には `video_color_configuration_changed` を記録する。ロゴの判定は
   色記述が変化した区間でも同じ候補ロゴを使うため、結果の確認が必要。

@@ -112,6 +112,8 @@ pub struct JudgeConfig {
     pub lastcut: i64,
     /// --audio-layout-cm: ロゴなしの判定で、本編と異なる音声構成のステレオ区間を CM に直す
     pub audio_layout_cm: bool,
+    /// --long-cm: ロゴなしの判定で、完全な無音で区切られた単独の長い CM を CM に直す
+    pub long_cm: bool,
 }
 
 #[derive(Debug, Default, Clone)]
@@ -551,6 +553,13 @@ where
                 }
                 p.mark_once("--audio-layout-cm")?;
                 p.opts.judge.audio_layout_cm = true;
+            }
+            "--long-cm" => {
+                if inline.is_some() {
+                    return Err(ArgError("--long-cm takes no value".to_string()));
+                }
+                p.mark_once("--long-cm")?;
+                p.opts.judge.long_cm = true;
             }
             "--lastcut" => {
                 p.mark_once("--lastcut")?;
