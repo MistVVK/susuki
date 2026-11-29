@@ -168,10 +168,10 @@ susuki INPUT.ts --no-logo --output-stdout json
   補正した範囲は JSON の `analysis.audio_layout_cm_ranges` と警告 `audio_layout_cm_applied`
   に残り、`result.keep_ranges` と chapter に反映する。`result.segments` と div は補正前の判定情報。
   構成の区間は常に `analysis.audio_layout_runs` に出す。
-- `--long-cm` はロゴなしの判定に限り、単独で入る長い CM (60〜180 秒) を補正する
-  (Susuki 独自の拡張。判定器の動作は変えない)。判定器は 60 秒を超える構成を CM にしないため、
+- `--long-cm` はロゴなしの判定に限り、判定器が見逃す単独の CM (30〜180 秒) を補正する
+  (Susuki 独自の拡張。判定器の動作は変えない)。判定器は 60 秒を超える構成を CM にせず、単独の 30〜60 秒の構成も見逃すため、
   完全な無音 (振幅 1 以下、約 -90 dBFS。0.4〜2.0 秒) の中の場面転換を区切りとし、間が
-  15 秒の倍数 (±0.05 秒) で中に 15 秒刻みの無音がない区間を CM にする。隣り合う 15 秒の倍数の
+  15 秒の倍数 (30〜180 秒、±0.05 秒) で中に 15 秒刻みの無音がない区間を CM にする。隣り合う 15 秒の倍数の
   区間も続きの CM とする。OP・ED・予告を避けるため、録画の先頭・末尾 180 秒は対象外。
   完全な無音の区間は常に `analysis.deep_silences` に出し、補正した範囲は
   `analysis.long_cm_ranges` と警告 `long_cm_applied` に残す。舞台中継や音楽番組では、
@@ -181,6 +181,15 @@ susuki INPUT.ts --no-logo --output-stdout json
   末尾の短い区間を CM の続き (次の番組の頭) として切るため、最後の CM の単位より後ろで、
   録画の後半に始まり、終了位置の 10 秒前より前に始まる「CM の単位でない」区間を、終了位置まで
   残す。戻した範囲は `analysis.program_end_keep_ranges` と警告 `program_end_keep_applied` に残す。
+- `--long-cm-skip-90s` は `--long-cm` で 90 秒ちょうどの区間を CM にしない。アニメの OP・ED は
+  90 秒ちょうどで完全な無音に挟まれることが多く、単独の長い CM と区別できないため、アニメで使う。
+- `--cm-edge-check` はロゴなしの判定に限り、判定器が CM とした単位の並びのうち、外側の境界に
+  完全な無音がない端の単位を本編に戻す (CM の単位の境界にはほぼ必ず完全な無音がある)。並びの
+  内側の境界は見ない。CM の単位の 8 割以上の両端に完全な無音がある録画だけで行う。戻した範囲は
+  `analysis.cm_edge_keep_ranges` と警告 `cm_edge_keep_applied` に残す。
+- `--program-end` と `--long-cm` を一緒に使うと、録画の末尾 180 秒の中でも、後ろが番組の終了
+  位置の 10 秒前まで本編として続く CM と、番組の終了位置 (±2 秒) で終わる 15〜120 秒の単独の
+  区間 (手前に 60 秒以上の本編) を CM にする。
 - 色記述だけが変化した場合、各フレームの native luma で解析し、境界のフレーム同士を
   比較しない。結果には `video_color_configuration_changed` を記録する。ロゴの判定は
   色記述が変化した区間でも同じ候補ロゴを使うため、結果の確認が必要。

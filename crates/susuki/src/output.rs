@@ -65,6 +65,8 @@ pub struct OutputData<'a> {
     pub program_end_frame: Option<i64>,
     /// 番組表の終了時刻を使って本編に戻した範囲
     pub program_end_keep_ranges: Vec<(i64, i64)>,
+    /// CM の並びの端の確認で本編に戻した範囲 (--cm-edge-check)
+    pub cm_edge_keep_ranges: Vec<(i64, i64)>,
     pub logos: Vec<LogoEntry>,
     pub warnings: Vec<&'static str>,
     pub version: String,
@@ -378,6 +380,7 @@ pub fn build_json(d: &OutputData, keep: &[(i64, i64)], segs: &[DetailRec]) -> St
         ("deep_silences", &d.deep_silences),
         ("long_cm_ranges", &d.long_cm_ranges),
         ("program_end_keep_ranges", &d.program_end_keep_ranges),
+        ("cm_edge_keep_ranges", &d.cm_edge_keep_ranges),
     ] {
         j.push_str(&format!("    ],\n    \"{}\": [", name));
         j.push_str(&join_json(

@@ -926,6 +926,7 @@ fn write_outputs(
             .program_end
             .map(|sec| (sec * info.fps_num as f64 / info.fps_den as f64).round() as i64),
         program_end_keep_ranges: Vec::new(),
+        cm_edge_keep_ranges: Vec::new(),
         logos: logo_results.entries,
         warnings,
         version: env!("CARGO_PKG_VERSION").to_string(),
@@ -986,18 +987,38 @@ fn write_outputs(
             info.fps_num,
             info.fps_den,
             total_frames,
+            crate::long_cm::LongCmHints {
+                program_end: d.program_end_frame,
+                skip_90s: opts.judge.long_cm_skip_90s,
+            },
         );
         if !d.long_cm_ranges.is_empty() {
             d.warnings.push("long_cm_applied");
         }
     }
+    let keep = crate::audio_layout::subtract(&keep, &d.long_cm_ranges);
+    // ロゴなしの判定に限り、CM の並びの外側の境界に完全な無音がない端の単位を本編に戻す。
+    let keep = if opts.judge.cm_edge_check && ex.ds.ext_opt.flag_no_logo > 0 {
+        let segments: Vec<(i64, i64, i32)> = segs
+            .iter()
+            .map(|r| (r.frm_from as i64, r.frm_to as i64 + 1, r.arstat))
+            .collect();
+        d.cm_edge_keep_ranges = crate::cm_edges::edge_keep_ranges(
+            &segments,
+            &d.deep_silences,
+            info.fps_num,
+            info.fps_den,
+        );
+        if !d.cm_edge_keep_ranges.is_empty() {
+            d.warnings.push("cm_edge_keep_applied");
+        }
+        crate::program_end::union(&keep, &d.cm_edge_keep_ranges)
+    } else {
+        keep
+    };
     // 不明区間に重なる CM 候補は全体を本編として保護し、自動スキップしない。
     // 判定後の補正より後に行い、映像の欠落に触れる区間は本編に戻す。
-    let keep = out::protect_missing_video(
-        crate::audio_layout::subtract(&keep, &d.long_cm_ranges),
-        &decode.video_gaps,
-        total_frames,
-    );
+    let keep = out::protect_missing_video(keep, &decode.video_gaps, total_frames);
     let json = out::build_json(&d, &keep, &segs);
     let chapter = out::build_chapter(&d, &keep);
     let div = out::build_div(&d);

@@ -1,5 +1,6 @@
 mod audio_layout;
 mod cli;
+mod cm_edges;
 mod logo;
 mod long_cm;
 mod output;

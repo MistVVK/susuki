@@ -62,10 +62,15 @@ JUDGE PARAMETERS (join_logo_scp derived):
     --lastcut FRAMES             frames excluded from the tail (default: 0)
     --audio-layout-cm            in no-logo judging, cut stereo runs inside a 5.1ch or mono
                                  program when their edges match judge boundaries
-    --long-cm                    in no-logo judging, cut isolated 60-180 s CMs bounded by
+    --long-cm                    in no-logo judging, cut isolated 30-180 s CMs bounded by
                                  digital silence and scene changes (not near the ends)
+    --long-cm-skip-90s           with --long-cm, never cut exact 90 s units (anime OP/ED)
+    --cm-edge-check              in no-logo judging, keep the outer unit of a CM run when
+                                 its outer boundary has no digital silence
     --program-end SEC            program end in seconds from the first video frame (EPG);
-                                 in no-logo judging, keep the non-CM tail before it
+                                 in no-logo judging, keep the non-CM tail before it, and
+                                 with --long-cm, cut long units followed by the ending and
+                                 15-120 s units that end at it
 
 OUTPUT OPTIONS:
     --output-json PATH           JSON output (design 9.2)

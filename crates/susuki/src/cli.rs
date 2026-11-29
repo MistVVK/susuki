@@ -114,6 +114,10 @@ pub struct JudgeConfig {
     pub audio_layout_cm: bool,
     /// --long-cm: ロゴなしの判定で、完全な無音で区切られた単独の長い CM を CM に直す
     pub long_cm: bool,
+    /// --long-cm-skip-90s: 90 秒ちょうどの区間を長い CM にしない (アニメの OP・ED のため)
+    pub long_cm_skip_90s: bool,
+    /// --cm-edge-check: CM の並びの外側の境界に完全な無音がない端の単位を本編に戻す
+    pub cm_edge_check: bool,
     /// --program-end: 番組表の終了位置 (解析の時間軸の秒)。末尾のエンディングを本編に戻す
     pub program_end: Option<f64>,
 }
@@ -562,6 +566,20 @@ where
                 }
                 p.mark_once("--long-cm")?;
                 p.opts.judge.long_cm = true;
+            }
+            "--long-cm-skip-90s" => {
+                if inline.is_some() {
+                    return Err(ArgError("--long-cm-skip-90s takes no value".to_string()));
+                }
+                p.mark_once("--long-cm-skip-90s")?;
+                p.opts.judge.long_cm_skip_90s = true;
+            }
+            "--cm-edge-check" => {
+                if inline.is_some() {
+                    return Err(ArgError("--cm-edge-check takes no value".to_string()));
+                }
+                p.mark_once("--cm-edge-check")?;
+                p.opts.judge.cm_edge_check = true;
             }
             "--program-end" => {
                 p.mark_once("--program-end")?;
