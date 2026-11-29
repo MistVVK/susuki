@@ -5,6 +5,8 @@ use std::collections::VecDeque;
 use susuki_core::scene::MuteDetector;
 use susuki_decode::frame::AudioChunk;
 
+use crate::audio_layout::LayoutRun;
+
 type TimelineResult = Result<(), (String, u8)>;
 
 /// フレーム格子の量子化やコンテナの時間基準による端数を許容する。
@@ -26,6 +28,8 @@ pub struct Timeline {
     pending_samples: usize,
     audio_cursor_ns: i128,
     audio_started: bool,
+    /// 同じチャンネル数の音声が続く区間 (映像原点からのナノ秒、半開区間)。
+    layout_runs: Vec<(i128, i128, u16)>,
 }
 
 impl Timeline {
@@ -39,6 +43,7 @@ impl Timeline {
             pending_samples: 0,
             audio_cursor_ns: 0,
             audio_started: false,
+            layout_runs: Vec::new(),
         }
     }
 
@@ -135,6 +140,22 @@ impl Timeline {
         Ok(())
     }
 
+    /// 音声のチャンネル構成の区間を映像フレーム軸で返す。
+    pub fn audio_layout_runs(&self) -> Vec<LayoutRun> {
+        let frame = |ns: i128| {
+            let denominator = i128::from(self.fps_den) * 1_000_000_000;
+            ((ns * i128::from(self.fps_num) + denominator / 2) / denominator).max(0) as i64
+        };
+        self.layout_runs
+            .iter()
+            .map(|&(start, end, channels)| LayoutRun {
+                start: frame(start),
+                end: frame(end),
+                channels,
+            })
+            .collect()
+    }
+
     /// 出力する秒数の原点。解析成功時には先頭映像で必ず確定する。
     pub fn video_origin_us(&self) -> Option<i64> {
         self.video_origin_us
@@ -214,8 +235,16 @@ impl Timeline {
         if !samples.is_empty() {
             mute.push(samples, chunk.sample_rate)
                 .map_err(|e| (e.into(), 5))?;
+            let start_ns = self.audio_cursor_ns;
             self.audio_cursor_ns += samples.len() as i128 * 1_000_000_000 / rate;
             self.audio_started = true;
+            // 構成が同じなら前の区間を延ばす。欠落の穴も同じ構成の続きとして扱う。
+            match self.layout_runs.last_mut() {
+                Some(last) if last.2 == chunk.channels => last.1 = self.audio_cursor_ns,
+                _ => self
+                    .layout_runs
+                    .push((start_ns, self.audio_cursor_ns, chunk.channels)),
+            }
         }
         Ok(())
     }

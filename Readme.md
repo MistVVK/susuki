@@ -161,6 +161,13 @@ susuki INPUT.ts --no-logo --output-stdout json
 - --tolerate-video-timestamp-errors は復号後の短い表示時刻の逆行を最大 8 フレーム先まで並べ替える。
   同じ時刻の複数画像は正しい画像を確定できないため、その期間を不明として保護する。
   不明範囲と警告の出力は映像欠落と同じ。窓より深い逆行や時刻のない映像は失敗する。
+- `--audio-layout-cm` はロゴなしの判定に限り、音声のチャンネル構成を手がかりに CM を補正する
+  (Susuki 独自の拡張。判定器の動作は変えない)。本編が 5.1ch やモノラルの番組で、
+  途中のステレオの区間の両端が判定器の区切りと一致し、中で本編とされた区間がどれも
+  15 秒の倍数の長さなら、その区間を CM にする。60 秒を超える単独の CM を救うための補正。
+  補正した範囲は JSON の `analysis.audio_layout_cm_ranges` と警告 `audio_layout_cm_applied`
+  に残り、`result.keep_ranges` と chapter に反映する。`result.segments` と div は補正前の判定情報。
+  構成の区間は常に `analysis.audio_layout_runs` に出す。
 - 色記述だけが変化した場合、各フレームの native luma で解析し、境界のフレーム同士を
   比較しない。結果には `video_color_configuration_changed` を記録する。ロゴの判定は
   色記述が変化した区間でも同じ候補ロゴを使うため、結果の確認が必要。

@@ -60,6 +60,8 @@ JUDGE PARAMETERS (join_logo_scp derived):
     --cut-margin-wide-in N       wide start margin (integer)
     --cut-margin-wide-out N      wide end margin (integer)
     --lastcut FRAMES             frames excluded from the tail (default: 0)
+    --audio-layout-cm            in no-logo judging, cut stereo runs inside a 5.1ch or mono
+                                 program when their edges match judge boundaries
 
 OUTPUT OPTIONS:
     --output-json PATH           JSON output (design 9.2)

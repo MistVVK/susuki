@@ -53,6 +53,10 @@ pub struct OutputData<'a> {
     pub mute_intervals: Vec<(i64, i64)>,
     pub scene_changes: Vec<(i64, bool)>,
     pub missing_video_ranges: Vec<(i64, i64)>,
+    /// 音声のチャンネル構成の区間 (映像フレーム軸)
+    pub audio_layout_runs: Vec<crate::audio_layout::LayoutRun>,
+    /// 音声構成の補正で CM にした範囲 (--audio-layout-cm)
+    pub audio_layout_cm_ranges: Vec<(i64, i64)>,
     pub logos: Vec<LogoEntry>,
     pub warnings: Vec<&'static str>,
     pub version: String,
@@ -339,6 +343,25 @@ pub fn build_json(d: &OutputData, keep: &[(i64, i64)], segs: &[DetailRec]) -> St
     j.push_str("    ],\n    \"missing_video_ranges\": [");
     j.push_str(&join_json(
         d.missing_video_ranges
+            .iter()
+            .map(|(s, e)| format!("{{\"start_frame\": {}, \"end_frame\": {}}}", s, e))
+            .collect(),
+    ));
+    j.push_str("    ],\n    \"audio_layout_runs\": [");
+    j.push_str(&join_json(
+        d.audio_layout_runs
+            .iter()
+            .map(|r| {
+                format!(
+                    "{{\"start_frame\": {}, \"end_frame\": {}, \"channels\": {}}}",
+                    r.start, r.end, r.channels
+                )
+            })
+            .collect(),
+    ));
+    j.push_str("    ],\n    \"audio_layout_cm_ranges\": [");
+    j.push_str(&join_json(
+        d.audio_layout_cm_ranges
             .iter()
             .map(|(s, e)| format!("{{\"start_frame\": {}, \"end_frame\": {}}}", s, e))
             .collect(),

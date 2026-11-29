@@ -808,6 +808,7 @@ fn run_inner(opts: &Options) -> Result<ExitCode, (String, u8)> {
         &script,
         logo_results,
         runner.gpu_fallback,
+        timeline.audio_layout_runs(),
     );
     Ok(ExitCode::from(code))
 }
@@ -825,6 +826,7 @@ fn write_outputs(
     script: &ScriptSrc,
     logo_results: crate::logo::LogoResults,
     gpu_fallback: bool,
+    audio_layout_runs: Vec<crate::audio_layout::LayoutRun>,
 ) -> u8 {
     use crate::output::{self as out, OutputData};
 
@@ -862,7 +864,7 @@ fn write_outputs(
         v
     };
 
-    let d = OutputData {
+    let mut d = OutputData {
         ds: &ex.ds,
         cnv,
         total_frames,
@@ -899,18 +901,41 @@ fn write_outputs(
             .collect(),
         scene_changes,
         missing_video_ranges: decode.video_gaps.clone(),
+        audio_layout_runs,
+        audio_layout_cm_ranges: Vec::new(),
         logos: logo_results.entries,
         warnings,
         version: env!("CARGO_PKG_VERSION").to_string(),
     };
 
+    let segs = out::collect_segments(&d);
+    let keep = out::normalize_keep(cnv, &ex.ds.result_trim, total_frames);
+    // ロゴなしの判定に限り、本編と異なる音声構成のステレオ区間を CM に直す。
+    // ロゴがあればロゴの判定を優先し、音声構成では上書きしない。
+    if opts.judge.audio_layout_cm && ex.ds.ext_opt.flag_no_logo > 0 {
+        let bounds: Vec<(i64, i64)> = segs
+            .iter()
+            .map(|r| (r.frm_from as i64, r.frm_to as i64 + 1))
+            .collect();
+        d.audio_layout_cm_ranges = crate::audio_layout::stereo_cm_ranges(
+            &d.audio_layout_runs,
+            &bounds,
+            &keep,
+            info.fps_num,
+            info.fps_den,
+            total_frames,
+        );
+        if !d.audio_layout_cm_ranges.is_empty() {
+            d.warnings.push("audio_layout_cm_applied");
+        }
+    }
     // 不明区間に重なる CM 候補は全体を本編として保護し、自動スキップしない。
+    // 音声構成の補正より後に行い、映像の欠落に触れる区間は本編に戻す。
     let keep = out::protect_missing_video(
-        out::normalize_keep(cnv, &ex.ds.result_trim, total_frames),
+        crate::audio_layout::subtract(&keep, &d.audio_layout_cm_ranges),
         &decode.video_gaps,
         total_frames,
     );
-    let segs = out::collect_segments(&d);
     let json = out::build_json(&d, &keep, &segs);
     let chapter = out::build_chapter(&d, &keep);
     let div = out::build_div(&d);

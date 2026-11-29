@@ -27,6 +27,8 @@ pub struct DecodedFrame {
 pub struct AudioChunk {
     pub peaks: Vec<u16>,
     pub sample_rate: u32,
+    /// 復号した音声のチャンネル数 (構成の切り替わりの検出に使う)。
+    pub channels: u16,
     /// Presentation timestamp in microseconds using the source stream time base.
     pub pts_us: Option<i64>,
 }

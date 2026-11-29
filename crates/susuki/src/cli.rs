@@ -110,6 +110,8 @@ pub struct JudgeConfig {
     // §5.2 scopes the 30fps-based conversion to the -CutMrgIn family only.
     // -lastcut is nominal-fps frames (REF-JLS JlsIF.cpp:523-525 uses getMsecAdjustFrmFromMsec).
     pub lastcut: i64,
+    /// --audio-layout-cm: ロゴなしの判定で、本編と異なる音声構成のステレオ区間を CM に直す
+    pub audio_layout_cm: bool,
 }
 
 #[derive(Debug, Default, Clone)]
@@ -542,6 +544,13 @@ where
                 p.mark_once("--cut-margin-wide-out")?;
                 let val = take_value(flag, inline, &mut it)?;
                 p.opts.judge.cut_margin_wide_out = Some(parse_int(&val, "--cut-margin-wide-out")?);
+            }
+            "--audio-layout-cm" => {
+                if inline.is_some() {
+                    return Err(ArgError("--audio-layout-cm takes no value".to_string()));
+                }
+                p.mark_once("--audio-layout-cm")?;
+                p.opts.judge.audio_layout_cm = true;
             }
             "--lastcut" => {
                 p.mark_once("--lastcut")?;

@@ -1,3 +1,4 @@
+mod audio_layout;
 mod cli;
 mod logo;
 mod output;
