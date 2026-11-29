@@ -11,6 +11,7 @@ pub mod logo_mul;
 pub mod logo_set;
 pub mod mvec;
 pub mod scene;
+pub mod simd;
 pub mod timeaxis;
 
 pub use error::{

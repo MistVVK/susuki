@@ -589,7 +589,7 @@ impl GpuEngine {
         // (the map callback result already flowed through rx; Err => None => CPU)
         let data = slice.get_mapped_range();
         let mut out = Vec::with_capacity(offs.len());
-        for chunk in data.chunks_exact(16) {
+        for chunk in data.as_chunks::<16>().0 {
             let g = |i: usize| {
                 i32::from_le_bytes([
                     chunk[i * 4],
@@ -614,7 +614,7 @@ impl GpuEngine {
 fn pack_u32(src: &[u8]) -> Vec<u8> {
     // storage buffers need 4-byte multiples; zero pad (never read)
     let mut v = src.to_vec();
-    while v.len() % 4 != 0 {
+    while !v.len().is_multiple_of(4) {
         v.push(0);
     }
     v
@@ -866,7 +866,7 @@ impl GpuEngine {
         let off_px = 0u32;
         {
             let v = padded;
-            for c in v.chunks_exact(4) {
+            for c in v.as_chunks::<4>().0 {
                 sd.push(u32::from_le_bytes([c[0], c[1], c[2], c[3]]));
             }
         }
@@ -994,7 +994,7 @@ impl GpuEngine {
         rx.recv().ok()?;
         let data = slice.get_mapped_range();
         let mut outv = vec![0u32; words];
-        for (i, ch) in data.chunks_exact(4).enumerate() {
+        for (i, ch) in data.as_chunks::<4>().0.iter().enumerate() {
             if i < words {
                 outv[i] = u32::from_le_bytes([ch[0], ch[1], ch[2], ch[3]]);
             }

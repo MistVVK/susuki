@@ -740,6 +740,14 @@ fn dist(
     block_height: i32,
 ) -> i32 {
     let bh = block_height as usize;
+    // 16x8 のブロックは SIMD で計算する。整数演算なので結果はスカラー版と同じ。
+    if bh == crate::simd::ROWS
+        && bo >= 0
+        && crate::simd::block_in_bounds(cur, co, lx2)
+        && crate::simd::block_in_bounds(bef, bo as usize, lx2)
+    {
+        return crate::simd::sad_16x8(cur, co, bef, bo as usize, lx2) as i32;
+    }
     if bh == 8 {
         let mut s: i32 = 0;
         for i in 0..8usize {
@@ -787,6 +795,11 @@ fn sad16(a: &[u8], b: &[u8]) -> u32 {
 /// REF mvec.cpp:842-873 avgdist. Returns (sum-of-abs-dev-from-mean, mean).
 fn avgdist(src: &[u8], off: usize, lx2: usize, block_height: i32) -> (i32, i32) {
     let bh = block_height as usize;
+    // 16x8 のブロックは SIMD で計算する。整数演算なので結果はスカラー版と同じ。
+    if bh == crate::simd::ROWS && crate::simd::block_in_bounds(src, off, lx2) {
+        let (dev, avg) = crate::simd::avgdist_16x8(src, off, lx2, crate::simd::level());
+        return (dev as i32, avg as i32);
+    }
     let mut sum: i64 = 0;
     for j in 0..bh {
         let row = &src[off + j * lx2..off + j * lx2 + 16];
