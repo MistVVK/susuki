@@ -176,6 +176,13 @@ pub struct DecoderEngine {
     hw_download: *mut sys::AVFrame,
     /// hw_download の中身を作った HW フレームの文脈 (形式が変わったら確保し直す目印)。
     hw_download_source: *const u8,
+    /// NVDEC のフレームの輝度だけを直接読み出す仕組み (最初の CUDA フレームで用意する。
+    /// libcuda を読み込めなければ None のままで、FFmpeg の読み出しを使う)。
+    #[cfg(unix)]
+    cuda_download: Option<crate::cuda::CudaLumaDownload>,
+    /// cuda_download を用意しようとしたか (失敗を毎フレーム繰り返さない)。
+    #[cfg(unix)]
+    cuda_download_tried: bool,
     draining: bool,
     video_done: bool,
     audio_done: bool,
@@ -582,6 +589,10 @@ impl DecoderEngine {
             queued: VecDeque::new(),
             hw_download: std::ptr::null_mut(),
             hw_download_source: std::ptr::null(),
+            #[cfg(unix)]
+            cuda_download: None,
+            #[cfg(unix)]
+            cuda_download_tried: false,
             draining: false,
             video_done: false,
             audio_done: audio_index.is_none(),
@@ -913,7 +924,14 @@ impl DecoderEngine {
         // on a format change. The received frame owns the HW context required
         // by av_hwframe_transfer_data; open-time ctx.pix_fmt is not authoritative.
         let is_hw = unsafe { !(*frame).hw_frames_ctx.is_null() };
-        let luma_opt = if is_hw {
+        let cuda_luma = if is_hw {
+            self.download_cuda_luma(frame)?
+        } else {
+            None
+        };
+        let luma_opt = if let Some(luma) = cuda_luma {
+            Some(luma)
+        } else if is_hw {
             if self.hw_download.is_null() {
                 self.hw_download = unsafe { sys::av_frame_alloc() };
                 if self.hw_download.is_null() {
@@ -1377,8 +1395,41 @@ fn build_info(
     })
 }
 
+impl DecoderEngine {
+    /// NVDEC のフレームなら、輝度の面だけをページ固定のメモリへ読み出す。
+    /// 対応していない場合 (CUDA でない、libcuda がない、画素形式) は None。
+    fn download_cuda_luma(
+        &mut self,
+        frame: *mut sys::AVFrame,
+    ) -> Result<Option<luma::Luma>, DecodeError> {
+        #[cfg(unix)]
+        {
+            if unsafe { (*frame).format } != sys::AVPixelFormat_AV_PIX_FMT_CUDA {
+                return Ok(None);
+            }
+            if !self.cuda_download_tried {
+                self.cuda_download_tried = true;
+                self.cuda_download = crate::cuda::CudaLumaDownload::new();
+            }
+            let Some(download) = self.cuda_download.as_mut() else {
+                return Ok(None);
+            };
+            // SAFETY: CUDA の HW フレームであることを上で確かめた。
+            unsafe { download.download(&*frame) }.map_err(DecodeError::Runtime)
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = frame;
+            Ok(None)
+        }
+    }
+}
+
 impl Drop for DecoderEngine {
     fn drop(&mut self) {
+        // ページ固定のメモリは、復号器が持つ CUDA の文脈が残っている間に解放する
+        #[cfg(unix)]
+        drop(self.cuda_download.take());
         unsafe {
             if !self.hw_download.is_null() {
                 sys::av_frame_free(&mut self.hw_download);

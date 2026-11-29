@@ -14,8 +14,13 @@ pub struct Luma {
 
 /// bit depth of the luma component of an AVFrame's pixel format.
 pub fn frame_bit_depth(frame: &sys::AVFrame) -> u32 {
+    format_bit_depth(frame.format)
+}
+
+/// bit depth of the luma component of a pixel format.
+pub fn format_bit_depth(format: sys::AVPixelFormat) -> u32 {
     unsafe {
-        let desc = sys::av_pix_fmt_desc_get(frame.format);
+        let desc = sys::av_pix_fmt_desc_get(format);
         if desc.is_null() {
             return 8;
         }
@@ -37,16 +42,32 @@ pub fn frame_is_full_range(frame: &sys::AVFrame) -> bool {
 /// `frame` must be a valid, complete decoded AVFrame in software pixel formats.
 pub unsafe fn extract_luma(frame: &sys::AVFrame) -> Option<Luma> {
     let (w, h) = (frame.width as usize, frame.height as usize);
-    if w == 0 || h == 0 {
+    if w == 0 || h == 0 || frame.data[0].is_null() {
         return None;
     }
-    let plane = frame.data[0];
-    if plane.is_null() {
-        return None;
-    }
-    let stride = frame.linesize[0] as usize;
-    let depth = frame_bit_depth(frame);
-    let full = frame_is_full_range(frame);
+    Some(luma_from_plane(
+        frame.data[0],
+        frame.linesize[0] as usize,
+        w,
+        h,
+        frame.format,
+        frame_is_full_range(frame),
+    ))
+}
+
+/// 輝度の面 (system memory) から 8 bit の輝度画像を作る。
+///
+/// # Safety
+/// `plane` は `format` の輝度の面で、`stride` 間隔の `h` 行・各行 `w` 画素を読めること。
+pub unsafe fn luma_from_plane(
+    plane: *const u8,
+    stride: usize,
+    w: usize,
+    h: usize,
+    format: sys::AVPixelFormat,
+    full: bool,
+) -> Luma {
+    let depth = format_bit_depth(format);
     let mut out = vec![0u8; w * h];
     if depth <= 8 {
         for y in 0..h {
@@ -59,7 +80,7 @@ pub unsafe fn extract_luma(frame: &sys::AVFrame) -> Option<Luma> {
         let shift = depth - 8;
         // P010 stores its 10-bit component in the high bits of each u16;
         // planar 10-bit formats store it in the low bits.
-        let component_shift = (*sys::av_pix_fmt_desc_get(frame.format)).comp[0].shift as u32;
+        let component_shift = (*sys::av_pix_fmt_desc_get(format)).comp[0].shift as u32;
         for y in 0..h {
             let row = std::slice::from_raw_parts((plane.add(y * stride)) as *const u16, w);
             let dst = &mut out[y * w..y * w + w];
@@ -73,11 +94,11 @@ pub unsafe fn extract_luma(frame: &sys::AVFrame) -> Option<Luma> {
             }
         }
     }
-    Some(Luma {
+    Luma {
         width: w,
         height: h,
         data: out,
-    })
+    }
 }
 
 /// 限定範囲の 9〜16 bit の輝度を 8 bit に丸める: min((v >> cshift + 2^(shift-1)) >> shift, 255)。

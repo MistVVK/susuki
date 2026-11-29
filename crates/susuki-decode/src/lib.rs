@@ -3,6 +3,8 @@
 //! FFmpeg types are confined to this crate (design 8.1).
 
 pub mod audio;
+#[cfg(unix)]
+pub mod cuda;
 pub mod device;
 pub mod engine;
 pub mod error;
