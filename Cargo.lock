@@ -960,7 +960,7 @@ dependencies = [
 
 [[package]]
 name = "susuki"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "encoding_rs",
  "susuki-core",
@@ -970,7 +970,7 @@ dependencies = [
 
 [[package]]
 name = "susuki-core"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "ash",
  "pollster",
@@ -981,7 +981,7 @@ dependencies = [
 
 [[package]]
 name = "susuki-decode"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "bindgen",
  "cc",
@@ -991,7 +991,7 @@ dependencies = [
 
 [[package]]
 name = "susuki-logo-file"
-version = "0.1.9"
+version = "0.1.10"
 dependencies = [
  "encoding_rs",
 ]
