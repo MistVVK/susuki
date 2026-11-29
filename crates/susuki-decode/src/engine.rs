@@ -183,6 +183,13 @@ pub struct DecoderEngine {
     /// cuda_download を用意しようとしたか (失敗を毎フレーム繰り返さない)。
     #[cfg(unix)]
     cuda_download_tried: bool,
+    /// VAAPI のフレームの輝度だけを直接読み出す仕組み (最初の VAAPI フレームで用意する。
+    /// libva を読み込めなければ None のままで、FFmpeg の読み出しを使う)。
+    #[cfg(unix)]
+    vaapi_download: Option<crate::vaapi::VaapiLumaDownload>,
+    /// vaapi_download を用意しようとしたか。
+    #[cfg(unix)]
+    vaapi_download_tried: bool,
     draining: bool,
     video_done: bool,
     audio_done: bool,
@@ -593,6 +600,10 @@ impl DecoderEngine {
             cuda_download: None,
             #[cfg(unix)]
             cuda_download_tried: false,
+            #[cfg(unix)]
+            vaapi_download: None,
+            #[cfg(unix)]
+            vaapi_download_tried: false,
             draining: false,
             video_done: false,
             audio_done: audio_index.is_none(),
@@ -925,7 +936,7 @@ impl DecoderEngine {
         // by av_hwframe_transfer_data; open-time ctx.pix_fmt is not authoritative.
         let is_hw = unsafe { !(*frame).hw_frames_ctx.is_null() };
         let cuda_luma = if is_hw {
-            self.download_cuda_luma(frame)?
+            self.download_hw_luma(frame)?
         } else {
             None
         };
@@ -1396,26 +1407,35 @@ fn build_info(
 }
 
 impl DecoderEngine {
-    /// NVDEC のフレームなら、輝度の面だけをページ固定のメモリへ読み出す。
-    /// 対応していない場合 (CUDA でない、libcuda がない、画素形式) は None。
-    fn download_cuda_luma(
+    /// NVDEC / VAAPI のフレームなら、輝度の面だけを直接読み出す。
+    /// 対応していない場合 (他の HW、ライブラリがない、画素形式) は None。
+    fn download_hw_luma(
         &mut self,
         frame: *mut sys::AVFrame,
     ) -> Result<Option<luma::Luma>, DecodeError> {
         #[cfg(unix)]
         {
-            if unsafe { (*frame).format } != sys::AVPixelFormat_AV_PIX_FMT_CUDA {
-                return Ok(None);
+            let format = unsafe { (*frame).format };
+            if format == sys::AVPixelFormat_AV_PIX_FMT_CUDA {
+                if !self.cuda_download_tried {
+                    self.cuda_download_tried = true;
+                    self.cuda_download = crate::cuda::CudaLumaDownload::new();
+                }
+                if let Some(download) = self.cuda_download.as_mut() {
+                    // SAFETY: CUDA の HW フレームであることを上で確かめた。
+                    return unsafe { download.download(&*frame) }.map_err(DecodeError::Runtime);
+                }
+            } else if format == sys::AVPixelFormat_AV_PIX_FMT_VAAPI {
+                if !self.vaapi_download_tried {
+                    self.vaapi_download_tried = true;
+                    self.vaapi_download = crate::vaapi::VaapiLumaDownload::new();
+                }
+                if let Some(download) = self.vaapi_download.as_mut() {
+                    // SAFETY: VAAPI の HW フレームであることを上で確かめた。
+                    return unsafe { download.download(&*frame) }.map_err(DecodeError::Runtime);
+                }
             }
-            if !self.cuda_download_tried {
-                self.cuda_download_tried = true;
-                self.cuda_download = crate::cuda::CudaLumaDownload::new();
-            }
-            let Some(download) = self.cuda_download.as_mut() else {
-                return Ok(None);
-            };
-            // SAFETY: CUDA の HW フレームであることを上で確かめた。
-            unsafe { download.download(&*frame) }.map_err(DecodeError::Runtime)
+            Ok(None)
         }
         #[cfg(not(unix))]
         {

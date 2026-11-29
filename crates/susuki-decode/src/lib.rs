@@ -11,6 +11,8 @@ pub mod error;
 pub mod frame;
 pub mod luma;
 pub mod sys;
+#[cfg(unix)]
+pub mod vaapi;
 
 pub use engine::{DecoderEngine, FrameEvent};
 pub use error::DecodeError;
